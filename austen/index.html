@@ -1114,6 +1114,9 @@ header:has(.filters:not([hidden])) .pickers{margin-bottom:0}
 .noteimage{margin:12px 0 2px;color:var(--ink-soft)}
 .noteimage[hidden]{display:none}
 .noteimage svg{display:block;width:100%;height:auto}
+.notephoto{margin:0}
+.notephoto img{display:block;width:100%;height:auto;border-radius:3px}
+.notephoto figcaption{font-size:.8em;margin-top:4px;color:var(--ink-soft)}
 .notenav{display:flex;align-items:center;gap:10px;margin-top:12px}
 .notenav[hidden]{display:none}
 .notenav button{font:600 15px/1 "IBM Plex Sans",sans-serif;min-width:34px;padding:6px 10px;border:1px solid var(--rule);
@@ -7780,7 +7783,7 @@ function feedbackContext(){
     .find(p => p.getBoundingClientRect().bottom >= mid);
   const dark = (document.documentElement.dataset.theme
     || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
-  const lines = [`App: ${document.title}, build ${"6313a82"}`,
+  const lines = [`App: ${document.title}, build ${"38fcf5f"}`,
     `View: ${HANDHELD ? "mobile" : "desktop"}${simplexOn ? ", simple mode" : ""}, ${innerWidth}x${innerHeight}`,
     `Display: ${dark ? "dark" : "light"} mode, ${leafing} style, ${lampChosen ? lamplight : "default"} light`];
   // only what differs from a new reader's settings, and only switches this page has: Austen has no BSJ
@@ -8204,13 +8207,16 @@ function variantSays(button){
       ? `${says} · words the Doubleday does not have`
       : typo
       ? "a misprint in the book itself"
+      : button.dataset.grade === "misprint"
+        ? `${says}, ${button.dataset.aside} · a misprint found only in the first printing`
       : button.dataset.grade === "significant"
         ? `${says} · a change of sense` : "",       // a plain difference: the row above already names the magazine
     // Moskowitz's own note on the place, where he wrote one -- thirty-odd of them, and
     // some are the only record of the thing they say: that the misprint on folio 645
     // "was apparently corrected sometime after April, 1974" dates the printing the
     // Archive scanned. His words, so the note says whose they are.
-    aside: button.dataset.aside ? `Les Moskowitz notes: ${button.dataset.aside}` : ""};
+    aside: button.dataset.aside && button.dataset.grade !== "misprint"
+      ? `Les Moskowitz notes: ${button.dataset.aside}` : ""};
 }
 
 // A legendary line or a spectacular scene: its note, in the pane that already knows how to
@@ -15207,7 +15213,7 @@ window.keepPlace = () => {
 
 // "Latest update Oct 18 at 11:49 pm", in the reader's own time zone: the commit this build came from.
 (() => {
-  const when = new Date("2026-12-21T14:09:06-06:00"), el = document.getElementById("updated");
+  const when = new Date("2026-12-21T16:08:38-06:00"), el = document.getElementById("updated");
   if (!el || isNaN(when)) return;
   const day = when.toLocaleDateString("en-US", {month: "short", day: "numeric"});
   const time = when.toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"}).replace(/\s/g, " ").toLowerCase();
