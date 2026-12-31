@@ -338,7 +338,17 @@ header:has(.filters:not([hidden])) .pickers{margin-bottom:0}
   color:var(--ink-faint)}
 .filters select,.fyear{font:500 12px "IBM Plex Sans",sans-serif;color:var(--ink);
   background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:3px 7px}
-.fyear{width:72px}
+.fyear{width:72px;padding-right:20px}
+/* the years hang from their field as the examples hang from the search */
+.ycombo{position:relative;display:inline-flex;align-items:center}
+.yopens{position:absolute;right:4px;width:14px;height:14px;padding:0;border:0;background:none;
+  cursor:pointer;font:400 9px/1 "IBM Plex Sans",sans-serif;color:var(--ink-faint)}
+.yopens:hover{color:var(--ink)}
+.ylist{right:auto;width:100%;max-height:220px;overflow-y:auto}
+.yopt{display:block;width:100%;text-align:left;cursor:pointer;padding:3px 8px;border:0;
+  border-radius:5px;background:none;font:600 12px "IBM Plex Sans",sans-serif;color:var(--ink)}
+.yopt:hover,.yopt[aria-selected="true"]{background:var(--hit-soft);color:var(--ink)}
+.yopt.ydim:not(:hover):not([aria-selected="true"]){color:var(--ink-faint);font-weight:400}
 .filters select:focus-visible,.fyear:focus-visible,.filterswitch input:focus-visible{
   outline:2px solid var(--hit-strong);outline-offset:1px}
 .fclear{font:500 11px "IBM Plex Sans",sans-serif;color:var(--ink-soft);cursor:pointer;
@@ -2986,8 +2996,8 @@ footer{margin-top:26px;padding-top:13px;border-top:1px solid var(--rule);color:v
     <option value="words">by length</option>
   </select>
   <span class="flab">Published</span>
-  <input id="ffrom" class="fyear" type="number" inputmode="numeric" placeholder="from" min="1880" max="1930" aria-label="Published no earlier than">
-  <input id="fto" class="fyear" type="number" inputmode="numeric" placeholder="to" min="1880" max="1930" aria-label="Published no later than">
+  <span class="ycombo"><input id="ffrom" class="fyear" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="from" role="combobox" aria-expanded="false" aria-controls="ffromlist" aria-autocomplete="list" aria-label="Published no earlier than"><button type="button" class="yopens" tabindex="-1" aria-label="Show the years">&#9662;</button><ul class="egs ylist" id="ffromlist" role="listbox" aria-label="Years of publication" hidden></ul></span>
+  <span class="ycombo"><input id="fto" class="fyear" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="to" role="combobox" aria-expanded="false" aria-controls="ftolist" aria-autocomplete="list" aria-label="Published no later than"><button type="button" class="yopens" tabindex="-1" aria-label="Show the years">&#9662;</button><ul class="egs ylist" id="ftolist" role="listbox" aria-label="Years of publication" hidden></ul></span>
   <label class="fcase" title="Come matches Come and not come"><input type="checkbox" id="fcase"> Match case</label>
   <button type="button" id="fclear" class="fclear">clear</button>
   <span class="fsay" id="fsay"></span>
@@ -7783,7 +7793,7 @@ function feedbackContext(){
     .find(p => p.getBoundingClientRect().bottom >= mid);
   const dark = (document.documentElement.dataset.theme
     || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
-  const lines = [`App: ${document.title}, build ${"2183bb3"}`,
+  const lines = [`App: ${document.title}, build ${"50760cf"}`,
     `View: ${HANDHELD ? "mobile" : "desktop"}${simplexOn ? ", simple mode" : ""}, ${innerWidth}x${innerHeight}`,
     `Display: ${dark ? "dark" : "light"} mode, ${leafing} style, ${lampChosen ? lamplight : "default"} light`];
   // only what differs from a new reader's settings, and only switches this page has: Austen has no BSJ
@@ -9853,13 +9863,106 @@ function fillBooks(){
   box.dataset.filled = "1";
 }
 
+// Every year from the book's first publication to its last, offered under both year fields
+// in the page's own list (not a datalist: see the examples), and typing narrows it.
+function fillYears(){
+  const years = Object.keys(STORY).map(pubYear).filter(y => y !== null);
+  if (!years.length) return;
+  const lo = Math.min(...years), hi = Math.max(...years);
+  document.querySelectorAll(".ylist").forEach(list => {
+    if (list.dataset.filled) return;
+    let html = "";
+    for (let y = lo; y <= hi; y++)
+      html += `<li><button type="button" class="yopt" role="option" aria-selected="false" data-y="${y}">${y}</button></li>`;
+    list.innerHTML = html;
+    list.dataset.filled = "1";
+  });
+}
+
+const yearList = field => document.getElementById(field.getAttribute("aria-controls"));
+
+function showYears(field, on){
+  const list = yearList(field);
+  if (!list) return;
+  list.hidden = !on;
+  field.setAttribute("aria-expanded", String(on));
+  list.querySelectorAll(".yopt").forEach(o => o.setAttribute("aria-selected", "false"));
+  if (!on) return;
+  const typed = field.value.trim();
+  // a year none of the results (before filtering) was published in is greyed, but still
+  // takes, so the filter can wait for the next search; with no search, the whole book counts
+  const found = concept();
+  const live = new Set((found ? found.ranked.map(r => r.code) : Object.keys(STORY)).map(pubYear));
+  list.querySelectorAll(".yopt").forEach(o => o.classList.toggle("ydim", !live.has(+o.dataset.y)));
+  // every year stays listed; what is typed only finds its place in the list, and a whole
+  // year is lit so the arrows go on from there
+  const here = typed && [...list.querySelectorAll(".yopt")].find(o => o.dataset.y.startsWith(typed));
+  if (!here) return;
+  if (here.dataset.y === typed) here.setAttribute("aria-selected", "true");
+  list.scrollTop = here.offsetTop - list.clientHeight / 2 + here.offsetHeight / 2;
+}
+
+function takeYear(field, option){
+  field.value = option.dataset.y;
+  showYears(field, false);
+  field.dispatchEvent(new Event("change", {bubbles: true}));
+}
+
+document.addEventListener("focusin", event => {
+  const field = event.target.closest(".fyear");
+  if (field) showYears(field, true);
+});
+document.addEventListener("focusout", event => {
+  const field = event.target.closest(".fyear");
+  if (field) showYears(field, false);
+});
+document.addEventListener("input", event => {
+  const field = event.target.closest(".fyear");
+  if (field) showYears(field, true);
+});
+// mousedown, not click: the field keeps its focus, so the list is still open to be clicked
+document.addEventListener("mousedown", event => {
+  const option = event.target.closest(".yopt");
+  const caret = event.target.closest(".yopens");
+  if (!option && !caret) return;
+  event.preventDefault();
+  const field = (option || caret).closest(".ycombo").querySelector(".fyear");
+  if (option) return takeYear(field, option);
+  if (document.activeElement !== field) field.focus();
+  else showYears(field, yearList(field).hidden);
+});
+document.addEventListener("keydown", event => {
+  const field = event.target.closest(".fyear");
+  if (!field) return;
+  const list = yearList(field);
+  const shown = [...list.querySelectorAll(".yopt")];
+  const at = shown.findIndex(o => o.getAttribute("aria-selected") === "true");
+  if (event.key === "ArrowDown" || event.key === "ArrowUp"){
+    if (list.hidden) showYears(field, true);
+    else if (shown.length){
+      const to = shown[(at + (event.key === "ArrowDown" ? 1 : at < 0 ? 0 : -1) + shown.length) % shown.length];
+      shown.forEach(o => o.setAttribute("aria-selected", String(o === to)));
+      to.scrollIntoView({block: "nearest"});
+    }
+    event.preventDefault();
+  } else if (event.key === "Enter" && !list.hidden && at >= 0){
+    takeYear(field, shown[at]);
+    event.preventDefault();
+  } else if (event.key === "Escape" && !list.hidden){
+    showYears(field, false);
+    event.stopPropagation();
+  }
+});
+
 // What the filter is holding back, said plainly rather than left to be noticed.
+// A lone hidden story is named, so nobody wonders which; more than one is only counted.
 function sayFilter(hidden){
   const say = document.getElementById("fsay");
   if (!say) return;
   say.textContent = !filtering() ? ""
-    : hidden > 0 ? `${hidden} ${hidden === 1 ? "story" : "stories"} hidden by the filter`
-                 : "nothing hidden by the filter";
+    : hidden.length === 1 ? `1 story (${hidden[0].code}) hidden by the filter`
+    : hidden.length ? `${hidden.length} stories hidden by the filter`
+    : "nothing hidden by the filter";
 }
 
 function showFilters(){
@@ -9867,6 +9970,7 @@ function showFilters(){
   const box = document.getElementById("filterson");
   if (!line || !box) return;
   fillBooks();
+  fillYears();
   box.checked = filtersOn;
   line.hidden = !filtersOn;
   const set = (id, value) => { const el = document.getElementById(id); if (el) el.value = value; };
@@ -9957,7 +10061,7 @@ function drawResults(){
   const kept = active.ranked.filter(r => passesFilter(r.code));
   const good = filterOrder(kept.filter(r => r.worth));
   const rest = filterOrder(kept.filter(r => !r.worth));
-  sayFilter(active.ranked.length - kept.length);
+  sayFilter(active.ranked.filter(r => !passesFilter(r.code)));
   const lost = active.terms
     .map((t, i) => [t, i])
     .filter(([, i]) => !(active.counts || [])[i])
@@ -15213,7 +15317,7 @@ window.keepPlace = () => {
 
 // "Latest update Oct 18 at 11:49 pm", in the reader's own time zone: the commit this build came from.
 (() => {
-  const when = new Date("2026-12-28T09:56:41-06:00"), el = document.getElementById("updated");
+  const when = new Date("2026-12-31T16:48:45-06:00"), el = document.getElementById("updated");
   if (!el || isNaN(when)) return;
   const day = when.toLocaleDateString("en-US", {month: "short", day: "numeric"});
   const time = when.toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"}).replace(/\s/g, " ").toLowerCase();
